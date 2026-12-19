@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1114">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Auris OBD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Diseño: cabecera fija con estado, una columna de contenido con scroll propio y barra de pestañas inferior, como un cuadro de instrumentos de noche. */
+:root{
+  --bg:#0d1114; --surface:#151b20; --surface2:#1d252c; --line:#2a353d;
+  --fg:#e8eef2; --muted:#8c9ba6;
+  --accent:#5cc8ff; --accent-ink:#04202e;
+  --ok:#4cc38a; --warn:#ffb020; --bad:#ff6b5e;
+  --font-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-num:"Chakra Petch",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f1f5f8; --surface:#ffffff; --surface2:#e8eff4; --line:#d3dde4;
+    --fg:#10181d; --muted:#586873;
+    --accent:#0a7fb8; --accent-ink:#ffffff;
+    --ok:#1c8a58; --warn:#a86a00; --bad:#c9372b;
+    color-scheme:light;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--font-body);-webkit-text-size-adjust:100%;overscroll-behavior:none}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{margin:0;text-wrap:balance}
+[hidden]{display:none!important}
+
+.app{display:flex;flex-direction:column;height:100%}
+.pad{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+header{background:var(--bg);border-bottom:1px solid var(--line);padding-top:calc(env(safe-area-inset-top,0px) + 10px);padding-bottom:10px}
+.head{display:flex;align-items:center;gap:12px;min-width:0}
+.brand{font-family:var(--font-num);font-weight:600;font-size:18px;letter-spacing:.02em}
+.brand small{display:block;font:500 11px/1.2 var(--font-body);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12.5px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.on .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.pill.wait .dot{background:var(--warn)}
+.pill.err .dot{background:var(--bad)}
+.volt{font-family:var(--font-num);font-size:14px;color:var(--muted)}
+.volt b{color:var(--fg);font-weight:600}
+
+main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-top:16px;padding-bottom:24px}
+section{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;background:none;border:0;color:var(--muted);font-size:11px;cursor:pointer;position:relative}
+nav button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-selected="true"]{color:var(--accent)}
+nav button[aria-selected="true"]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;background:var(--accent);border-radius:0 0 2px 2px}
+nav .recdot{position:absolute;top:7px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--bad)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);cursor:pointer;font-weight:600;font-size:14.5px}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{border-color:color-mix(in srgb,var(--bad) 60%,var(--line));color:var(--bad)}
+.btn.danger.armed{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>.btn{flex:1 1 140px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.panel h2{font-size:15px;margin-bottom:8px}
+.panel p{margin:0 0 8px}
+.panel p:last-child{margin-bottom:0}
+.note{border-radius:12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--warn) 50%,var(--line));background:color-mix(in srgb,var(--warn) 9%,var(--surface));font-size:13.5px}
+.note.bad{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));background:color-mix(in srgb,var(--bad) 9%,var(--surface))}
+.note.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 9%,var(--surface))}
+
+/* Pantalla de conexión */
+.hero{padding:6px 0 2px}
+.hero h1{font-family:var(--font-num);font-size:26px;font-weight:600;letter-spacing:.01em;margin-bottom:6px}
+.hero p{color:var(--muted);margin:0 0 14px;max-width:46ch}
+.steps{margin:0 0 16px;padding-left:20px;color:var(--fg)}
+.steps li{margin-bottom:4px}
+label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);margin-bottom:14px}
+select,input[type=text]{background:var(--surface2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+
+/* Panel en vivo */
+.toolbar{display:flex;gap:10px;align-items:center}
+.toolbar h2{font-size:15px;flex:1}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 12px 10px;min-width:0}
+.card .top{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted)}
+.card .top span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .val{font-family:var(--font-num);font-weight:600;font-size:30px;line-height:1.15;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+.card .val.na{color:var(--muted)}
+.card .bar{height:4px;border-radius:2px;background:var(--surface2);overflow:hidden}
+.card .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+.card canvas{display:block;width:100%;height:34px;margin-top:8px}
+.card .mm{font-size:11.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+
+/* Averías */
+.dtc{display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.dtc>div{padding:12px 14px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:baseline}
+.dtc>div:last-child{border-bottom:0}
+.code{font-family:var(--font-num);font-weight:600;font-size:20px;color:var(--bad)}
+.dtc .t{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);grid-column:2;justify-self:start}
+.dtc .d{grid-column:1/-1;font-size:14px}
+.dtc a{grid-column:1/-1;font-size:13px;color:var(--accent);text-decoration:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:14px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;text-align:right;font-family:var(--font-num);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mon{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:14px}
+.tag{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);white-space:nowrap;align-self:center}
+.tag.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+.tag.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,var(--line))}
+.tag.na{color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--font-mono);font-size:12px;padding:3px 8px;border-radius:7px;background:var(--surface2);border:1px solid var(--line)}
+button.chip{cursor:pointer;color:var(--fg)}
+
+/* Consola */
+.log{font-family:var(--font-mono);font-size:12.5px;line-height:1.5;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;height:42vh;min-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.log .tx{color:var(--accent)}
+.log .rx{color:var(--fg)}
+.log .er{color:var(--bad)}
+.send{display:flex;gap:10px}
+.send input{flex:1;font-family:var(--font-mono);text-transform:uppercase}
+
+/* Selector de sensores */
+.sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.sheet>div{background:var(--bg);border:1px solid var(--line);border-radius:18px 18px 0 0;width:100%;max-height:82%;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet header{border:0;padding:16px 16px 8px;display:flex;align-items:center;gap:10px}
+.sheet h2{flex:1;font-size:16px}
+.sheet .list{overflow:auto;padding:0 16px 16px}
+.opt{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.opt input{width:20px;height:20px;accent-color:var(--accent)}
+.opt span{flex:1}
+.opt small{color:var(--muted)}
+.opt.off{opacity:.4}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 78px);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;max-width:88%;z-index:40;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="pad">
+    <div class="head">
+      <div class="brand">Auris OBD<small>Toyota Auris MK1 · ELM327</small></div>
+      <div class="spacer"></div>
+      <div class="volt" id="volt" hidden><b id="voltv">--</b> V</div>
+      <div class="pill" id="status"><span class="dot"></span><span id="statust">Desconectado</span></div>
+    </div>
+  </header>
+
+  <main class="pad" id="main">
+    <!-- PANEL -->
+    <section id="v-panel">
+      <div id="connect" class="hero">
+        <h1>Conecta tu ELM327</h1>
+        <p>Funciona con adaptadores Bluetooth de baja energía (BLE). Ábrela en Chrome (Android) o en Bluefy (iPhone).</p>
+        <ol class="steps">
+          <li>Enchufa el adaptador al puerto OBD2, bajo el volante.</li>
+          <li>Pon el contacto (ON) o arranca el motor.</li>
+          <li>Pulsa Conectar y elige tu adaptador en la lista.</li>
+        </ol>
+        <label class="field">Protocolo
+          <select id="proto">
+            <option value="0">Automático (recomendado)</option>
+            <option value="6">ISO 15765-4 CAN 11 bit / 500 kbps</option>
+            <option value="5">ISO 14230-4 KWP (inicio rápido)</option>
+            <option value="4">ISO 14230-4 KWP (inicio lento)</option>
+            <option value="3">ISO 9141-2</option>
+          </select>
+        </label>
+        <div class="row">
+          <button class="btn primary" id="btnConnect">Conectar</button>
+          <button class="btn" id="btnDemo">Probar en modo demo</button>
+        </div>
+        <p class="small muted" style="margin-top:12px">El modo demo simula un coche para que veas cómo funciona sin adaptador.</p>
+        <div class="note bad" id="bleMissing" hidden style="margin-top:12px">Este navegador no permite Web Bluetooth. En iPhone usa Bluefy; en Android usa Chrome.</div>
+        <div class="note bad" id="connErr" hidden style="margin-top:12px"></div>
+      </div>
+
+      <div id="live" hidden>
+        <div class="toolbar">
+          <h2>Datos en vivo</h2>
+          <button class="btn" id="btnPick">Sensores</button>
+          <button class="btn" id="btnDisc">Desconectar</button>
+        </div>
+        <div class="cards" id="cards"></div>
+        <p class="small muted" id="liveHint"></p>
+      </div>
+    </section>
+
+    <!-- AVERÍAS -->
+    <section id="v-dtc" hidden>
+      <div class="row">
+        <button class="btn primary" id="btnReadDtc">Leer averías</button>
+        <button class="btn danger" id="btnClear">Borrar averías</button>
+      </div>
+      <div id="dtcOut"></div>
+      <div class="row">
+        <button class="btn" id="btnReady">Monitores de preparación</button>
+        <button class="btn" id="btnFreeze">Datos congelados</button>
+      </div>
+      <div id="dtcExtra"></div>
+    </section>
+
+    <!-- COCHE -->
+    <section id="v-car" hidden>
+      <div class="row"><button class="btn primary" id="btnInfo">Leer información del coche</button></div>
+      <div id="carOut"></div>
+    </section>
+
+    <!-- CONSOLA -->
+    <section id="v-console" hidden>
+      <div class="note">Esto envía comandos directamente al adaptador y a la centralita. Los servicios que escriben, borran o reinician piden confirmación. Un comando equivocado puede dejar un módulo mal configurado. Usa solo valores que conozcas y que estén verificados para tu coche.</div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="send">
+        <input type="text" id="cmd" placeholder="Ej.: 010C o ATRV" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button class="btn primary" id="btnSend">Enviar</button>
+      </div>
+      <div id="riskMsg" class="note bad" hidden></div>
+      <div class="chips" id="quick"></div>
+      <div class="row">
+        <button class="btn" id="btnCopyLog">Copiar registro</button>
+        <button class="btn" id="btnClearLog">Vaciar</button>
+      </div>
+    </section>
+
+    <!-- REGISTRO -->
+    <section id="v-log" hidden>
+      <div class="panel">
+        <h2>Grabación de datos</h2>
+        <p class="muted small">Graba los sensores elegidos en el panel y guárdalos como CSV para abrirlos en una hoja de cálculo.</p>
+        <dl class="kv" style="margin-bottom:14px">
+          <dt>Estado</dt><dd id="recState">Parada</dd>
+          <dt>Filas</dt><dd id="recRows">0</dd>
+          <dt>Duración</dt><dd id="recDur">0:00</dd>
+        </dl>
+        <div class="row">
+          <button class="btn primary" id="btnRec">Iniciar grabación</button>
+          <button class="btn" id="btnSave" disabled>Guardar CSV</button>
+          <button class="btn" id="btnCopyCsv" disabled>Copiar CSV</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="panel" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></svg>Panel</button>
+    <button role="tab" data-tab="dtc" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.4"/></svg>Averías</button>
+    <button role="tab" data-tab="car" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4"/><path d="M4 16h16"/><circle cx="8" cy="16" r="1.5"/><circle cx="16" cy="16" r="1.5"/></svg>Coche</button>
+    <button role="tab" data-tab="console" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 18h8"/></svg>Consola</button>
+    <button role="tab" data-tab="log" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Registro<span class="recdot" id="recdot" hidden></span></button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div>
+    <header><h2>Sensores del panel</h2><button class="btn" id="sheetClose">Listo</button></header>
+    <div class="list" id="sheetList"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<!-- NÚCLEO: funciones puras, sin DOM -->
+<script id="core">
+const hex2=n=>n.toString(16).toUpperCase().padStart(2,'0');
+const hexBytes=s=>{const o=[];for(let i=0;i+1<s.length;i+=2)o.push(parseInt(s.slice(i,i+2),16));return o;};
+
+const PIDS=[
+ {pid:0x0C,name:'Revoluciones',unit:'rpm',n:2,f:(a,b)=>(a*256+b)/4,min:0,max:6500,dec:0},
+ {pid:0x0D,name:'Velocidad',unit:'km/h',n:1,f:a=>a,min:0,max:200,dec:0},
+ {pid:0x05,name:'Temp. refrigerante',unit:'°C',n:1,f:a=>a-40,min:-40,max:130,dec:0},
+ {pid:0x04,name:'Carga del motor',unit:'%',n:1,f:a=>a*100/255,min:0,max:100,dec:0},
+ {pid:0x11,name:'Posición mariposa',unit:'%',n:1,f:a=>a*100/255,min:0,max:100,dec:0},
+ {pid:0x0F,name:'Temp. aire admisión',unit:'°C',n:1,f:a=>a-40,min:-40,max:80,dec:0},
+ {pid:0x0B,name:'Presión colector (MAP)',unit:'kPa',n:1,f:a=>a,min:0,max:255,dec:0},
+ {pid:0x10,name:'Caudal de aire (MAF)',unit:'g/s',n:2,f:(a,b)=>(a*256+b)/100,min:0,max:100,dec:1},
+ {pid:0x06,name:'Ajuste comb. corto B1',unit:'%',n:1,f:a=>(a-128)*100/128,min:-25,max:25,dec:1},
+ {pid:0x07,name:'Ajuste comb. largo B1',unit:'%',n:1,f:a=>(a-128)*100/128,min:-25,max:25,dec:1},
+ {pid:0x0E,name:'Avance de encendido',unit:'°',n:1,f:a=>a/2-64,min:-20,max:60,dec:1},
+ {pid:0x42,name:'Tensión de la centralita',unit:'V',n:2,f:(a,b)=>(a*256+b)/1000,min:8,max:16,dec:2},
+ {pid:0x14,name:'Sonda lambda B1S1',unit:'V',n:2,f:a=>a/200,min:0,max:1.3,dec:2},
+ {pid:0x15,name:'Sonda lambda B1S2',unit:'V',n:2,f:a=>a/200,min:0,max:1.3,dec:2},
+ {pid:0x0A,name:'Presión de combustible',unit:'kPa',n:1,f:a=>a*3,min:0,max:765,dec:0},
+ {pid:0x23,name:'Presión del rail',unit:'kPa',n:2,f:(a,b)=>(a*256+b)*10,min:0,max:200000,dec:0},
+ {pid:0x2F,name:'Nivel de combustible',unit:'%',n:1,f:a=>a*100/255,min:0,max:100,dec:0},
+ {pid:0x5C,name:'Temp. aceite',unit:'°C',n:1,f:a=>a-40,min:-40,max:150,dec:0},
+ {pid:0x46,name:'Temp. ambiente',unit:'°C',n:1,f:a=>a-40,min:-40,max:50,dec:0},
+ {pid:0x33,name:'Presión barométrica',unit:'kPa',n:1,f:a=>a,min:60,max:110,dec:0},
+ {pid:0x45,name:'Mariposa relativa',unit:'%',n:1,f:a=>a*100/255,min:0,max:100,dec:0},
+ {pid:0x49,name:'Pedal acelerador D',unit:'%',n:1,f:a=>a*100/255,min:0,max:100,dec:0},
+ {pid:0x5E,name:'Consumo de combustible',unit:'L/h',n:2,f:(a,b)=>(a*256+b)/20,min:0,max:30,dec:1},
+ {pid:0x1F,name:'Tiempo desde arranque',unit:'s',n:2,f:(a,b)=>a*256+b,min:0,max:3600,dec:0},
+ {pid:0x21,name:'Distancia con MIL',unit:'km',n:2,f:(a,b)=>a*256+b,min:0,max:1000,dec:0},
+ {pid:0x31,name:'Distancia desde borrado',unit:'km',n:2,f:(a,b)=>a*256+b,min:0,max:5000,dec:0}
+];
+const PID_BY=Object.fromEntries(PIDS.map(p=>[p.pid,p]));
+const DEFAULT_SEL=[0x0C,0x0D,0x05,0x04,0x11,0x0F,0x0B,0x06,0x07,0x42];
+
+const DTC_DESC={
+ P0010:'Circuito del actuador del árbol de levas A (banco 1)',P0011:'Árbol de levas A sobreavanzado (banco 1)',P0016:'Correlación cigüeñal / árbol de levas (banco 1)',
+ P0087:'Presión del rail de combustible demasiado baja',P0088:'Presión del rail de combustible demasiado alta',P0089:'Regulador de presión de combustible: rendimiento',
+ P0100:'Circuito del caudalímetro (MAF)',P0101:'Caudalímetro (MAF): rango o rendimiento',P0102:'Caudalímetro (MAF): señal baja',P0103:'Caudalímetro (MAF): señal alta',
+ P0105:'Circuito del sensor de presión del colector (MAP)',P0106:'Sensor MAP: rango o rendimiento',P0107:'Sensor MAP: señal baja',P0108:'Sensor MAP: señal alta',
+ P0110:'Circuito del sensor de temperatura del aire de admisión',P0112:'Temperatura aire de admisión: señal baja',P0113:'Temperatura aire de admisión: señal alta',
+ P0115:'Circuito del sensor de temperatura del refrigerante',P0116:'Temperatura refrigerante: rango o rendimiento',P0117:'Temperatura refrigerante: señal baja',P0118:'Temperatura refrigerante: señal alta',
+ P0120:'Circuito del sensor de posición de mariposa / pedal A',P0121:'Posición de mariposa: rango o rendimiento',P0122:'Posición de mariposa: señal baja',P0123:'Posición de mariposa: señal alta',
+ P0125:'Refrigerante sin alcanzar temperatura para control en bucle cerrado',P0128:'Termostato: refrigerante por debajo de la temperatura de regulación',
+ P0130:'Circuito de la sonda de oxígeno (banco 1, sensor 1)',P0131:'Sonda O2 B1S1: tensión baja',P0132:'Sonda O2 B1S1: tensión alta',P0133:'Sonda O2 B1S1: respuesta lenta',P0134:'Sonda O2 B1S1: sin actividad',P0135:'Calefactor sonda O2 B1S1: circuito',
+ P0136:'Circuito de la sonda de oxígeno (banco 1, sensor 2)',P0137:'Sonda O2 B1S2: tensión baja',P0138:'Sonda O2 B1S2: tensión alta',P0139:'Sonda O2 B1S2: respuesta lenta',P0140:'Sonda O2 B1S2: sin actividad',P0141:'Calefactor sonda O2 B1S2: circuito',
+ P0171:'Mezcla demasiado pobre (banco 1)',P0172:'Mezcla demasiado rica (banco 1)',P0174:'Mezcla demasiado pobre (banco 2)',P0175:'Mezcla demasiado rica (banco 2)',
+ P0200:'Circuito del inyector',P0201:'Circuito del inyector, cilindro 1',P0202:'Circuito del inyector, cilindro 2',P0203:'Circuito del inyector, cilindro 3',P0204:'Circuito del inyector, cilindro 4',
+ P0217:'Sobretemperatura del motor',P0234:'Sobrepresión del turbo',P0243:'Circuito de la válvula wastegate A',P0299:'Presión del turbo insuficiente',
+ P0300:'Fallos de encendido aleatorios o en varios cilindros',P0301:'Fallo de encendido en el cilindro 1',P0302:'Fallo de encendido en el cilindro 2',P0303:'Fallo de encendido en el cilindro 3',P0304:'Fallo de encendido en el cilindro 4',
+ P0335:'Circuito del sensor de posición del cigüeñal A',P0336:'Sensor del cigüeñal: rango o rendimiento',P0340:'Circuito del sensor de posición del árbol de levas',P0341:'Sensor del árbol de levas: rango o rendimiento',
+ P0380:'Circuito de la bujía de precalentamiento A',P0400:'Flujo de recirculación de gases (EGR)',P0401:'Flujo EGR insuficiente',P0402:'Flujo EGR excesivo',P0403:'Circuito de control EGR',P0404:'EGR: rango o rendimiento',P0405:'Sensor EGR A: señal baja',
+ P0420:'Eficiencia del catalizador por debajo del umbral (banco 1)',P0430:'Eficiencia del catalizador por debajo del umbral (banco 2)',
+ P0440:'Sistema de control de emisiones evaporativas (EVAP)',P0441:'EVAP: flujo de purga incorrecto',P0442:'EVAP: fuga pequeña detectada',P0443:'Circuito de la válvula de purga EVAP',P0446:'Circuito de ventilación EVAP',P0455:'EVAP: fuga grande detectada',P0456:'EVAP: fuga muy pequeña detectada',
+ P0500:'Sensor de velocidad del vehículo',P0505:'Sistema de control de ralentí',P0506:'Ralentí más bajo de lo esperado',P0507:'Ralentí más alto de lo esperado',
+ P0560:'Tensión del sistema',P0562:'Tensión del sistema baja',P0563:'Tensión del sistema alta',
+ P0600:'Fallo de comunicación serie',P0601:'Memoria de la centralita (checksum)',P0605:'Memoria ROM de la centralita',P0606:'Procesador de la centralita',
+ P0670:'Circuito del módulo de bujías de precalentamiento',P0700:'Sistema de control de la transmisión',
+ P2002:'Eficiencia del filtro de partículas por debajo del umbral (banco 1)',P2135:'Correlación de los sensores de mariposa A/B',P2138:'Correlación de los sensores del pedal D/E',P2452:'Circuito del sensor de presión diferencial del filtro de partículas',P2463:'Filtro de partículas: acumulación de hollín',
+ U0100:'Comunicación perdida con la centralita del motor',U0101:'Comunicación perdida con la transmisión',U0121:'Comunicación perdida con el ABS',U0140:'Comunicación perdida con el módulo de carrocería',U0155:'Comunicación perdida con el cuadro de instrumentos'
+};
+function describeDtc(code){
+  if(DTC_DESC[code]) return DTC_DESC[code];
+  const t=code[0], d=code[1];
+  if(t==='P'&&(d==='1'||d==='3')) return 'Código específico del fabricante. Consulta el manual de Toyota.';
+  if(t==='B'||t==='C') return 'Código de carrocería o chasis. Se necesita el manual del fabricante.';
+  return 'Sin descripción en la lista local.';
+}
+
+function parseResponse(raw){
+  const msgs=[];let err=null,mf=null;
+  for(const l0 of String(raw).replace(/\0/g,'').split(/[\r\n]+/)){
+    const line=l0.trim().toUpperCase();if(!line)continue;
+    if(line.startsWith('SEARCHING')||line.startsWith('BUS INIT'))continue;
+    if(/^(NO DATA|UNABLE TO CONNECT|CAN ERROR|BUS BUSY|BUS ERROR|DATA ERROR|BUFFER FULL|STOPPED|FB ERROR|LV RESET|ACT ALERT|\?)/.test(line)){err=line;continue;}
+    const c=line.replace(/\s+/g,'');
+    const m=c.match(/^([0-9A-F]):([0-9A-F]+)$/);
+    if(m&&mf){mf.hex+=m[2];continue;}
+    if(/^[0-9A-F]{3}$/.test(c)){mf={len:parseInt(c,16),hex:''};msgs.push(mf);continue;}
+    if(/^[0-9A-F]{2,}$/.test(c)&&c.length%2===0){msgs.push(hexBytes(c));mf=null;}
+  }
+  return {msgs:msgs.map(m=>Array.isArray(m)?m:hexBytes(m.hex).slice(0,m.len)),err};
+}
+function findMsg(msgs,b0,b1){return msgs.find(m=>m[0]===b0&&(b1===undefined||m[1]===b1));}
+function decodeDtcs(msgs,resp){
+  const out=[];
+  for(const m of msgs){
+    if(m[0]!==resp)continue;
+    let b=m.slice(1);if(b.length%2===1)b=b.slice(1);
+    for(let i=0;i+1<b.length;i+=2){
+      const a=b[i],c=b[i+1];if(!a&&!c)continue;
+      out.push('PCBU'[a>>6]+((a>>4)&3)+(a&15).toString(16).toUpperCase()+hex2(c));
+    }
+  }
+  return [...new Set(out)];
+}
+function parseSupported(msgs,base){
+  const m=findMsg(msgs,0x41,base);if(!m||m.length<6)return {pids:[],more:false};
+  const d=m.slice(2,6),pids=[];
+  for(let i=0;i<32;i++)if(d[i>>3]&(0x80>>(i&7)))pids.push(base+i+1);
+  return {pids,more:pids.includes(base+0x20)};
+}
+function parseReadiness(d){
+  const [A,B,C,D]=d;
+  const compression=!!(B&8),mon=[];
+  for(const [n,s,i] of [['Fallos de encendido',0,4],['Sistema de combustible',1,5],['Componentes',2,6]])
+    mon.push({name:n,supported:!!(B&(1<<s)),complete:!(B&(1<<i))});
+  const nc=compression
+    ?[['Catalizador NMHC',0],['Catalizador NOx/SCR',1],['Presión de sobrealimentación',3],['Sensor de gases de escape',5],['Filtro de partículas',6],['EGR / VVT',7]]
+    :[['Catalizador',0],['Catalizador calefactado',1],['Sistema EVAP',2],['Aire secundario',3],['Aire acondicionado',4],['Sonda de oxígeno',5],['Calefactor de sonda O2',6],['EGR',7]];
+  for(const [n,bit] of nc)mon.push({name:n,supported:!!(C&(1<<bit)),complete:!(D&(1<<bit))});
+  return {mil:!!(A&0x80),count:A&0x7F,compression,mon};
+}
+function parseVin(msgs){
+  let bytes=[];
+  for(const m of msgs)if(m[0]===0x49&&m[1]===0x02)bytes=bytes.concat(m.slice(3));
+  return bytes.filter(b=>b>=32&&b<127).map(b=>String.fromCharCode(b)).join('').slice(-17);
+}
+function parseAscii(msgs,svc,pid){
+  let bytes=[];
+  for(const m of msgs)if(m[0]===svc&&m[1]===pid)bytes=bytes.concat(m.slice(3));
+  return bytes.filter(b=>b>=32&&b<127).map(b=>String.fromCharCode(b)).join('').trim();
+}
+const PROTO_NAMES={1:'SAE J1850 PWM',2:'SAE J1850 VPW',3:'ISO 9141-2',4:'ISO 14230-4 KWP (lento)',5:'ISO 14230-4 KWP (rápido)',6:'CAN 11 bit / 500 kbps',7:'CAN 29 bit / 500 kbps',8:'CAN 11 bit / 250 kbps',9:'CAN 29 bit / 250 kbps'};
+function protoName(s){const m=String(s).trim().toUpperCase().match(/^(A?)([0-9A-C])$/);if(!m)return String(s).trim()||'—';const n=PROTO_NAMES[parseInt(m[2],16)]||('Protocolo '+m[2]);return (m[1]?'Auto · ':'')+n;}
+const RISKY=new Set(['04','10','11','14','27','28','2E','2F','31','34','35','36','37','3D','85','86','87']);
+function isRisky(c){c=c.replace(/\s+/g,'').toUpperCase();return !c.startsWith('AT')&&/^[0-9A-F]{2,}$/.test(c)&&RISKY.has(c.slice(0,2));}
+function csvCell(v){return v==null?'':String(v);}
+function buildCsv(pids,rows){
+  const head=['tiempo_s',...pids.map(p=>'"'+PID_BY[p].name+' ('+PID_BY[p].unit+')"')].join(',');
+  return head+'\n'+rows.map(r=>[r.t.toFixed(1),...pids.map(p=>csvCell(r.v[p]==null?null:Number(r.v[p].toFixed(PID_BY[p].dec+1))))].join(',')).join('\n');
+}
+</script>
+
+<script>
+/* ===== Utilidades de interfaz ===== */
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+let toastT;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3800);}
+function h(tag,props,...kids){
+  const e=document.createElement(tag);
+  for(const k in (props||{})){if(k==='class')e.className=props[k];else if(k==='text')e.textContent=props[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),props[k]);else e.setAttribute(k,props[k]);}
+  for(const c of kids.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(c));
+  return e;
+}
+
+/* ===== Estado ===== */
+const S={elm:null,demo:false,connected:false,supported:new Set(),selected:store.get('sel',DEFAULT_SEL),tab:'panel',busy:0,hist:{},last:{},vals:{},minmax:{},polling:false,fails:0,rec:null,volt:null,info:{}};
+S.selected=S.selected.filter(p=>PID_BY[p]);
+
+/* ===== Transportes ===== */
+const SERVICE_UUIDS=[0xFFF0,0xFFE0,0xFFE5,0xFFF1,0x18F0,0xFFB0,0xAE00,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455','0000fff0-0000-1000-8000-00805f9b34fb'];
+class BleTransport{
+  async open(){
+    this.enc=new TextEncoder();this.dec=new TextDecoder();
+    this.device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICE_UUIDS});
+    this.device.addEventListener('gattserverdisconnected',()=>this.onClose&&this.onClose());
+    const server=await this.device.gatt.connect();
+    let notifyC=null,writeC=null;
+    const services=await server.getPrimaryServices();
+    for(const s of services){
+      if(/^0000(1800|1801|180a|180f)-/.test(s.uuid))continue;
+      let chars=[];try{chars=await s.getCharacteristics();}catch(e){continue;}
+      const n=chars.find(c=>c.properties.notify||c.properties.indicate);
+      const w=chars.find(c=>(c.properties.write||c.properties.writeWithoutResponse)&&(c.properties.notify||c.properties.indicate))||chars.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+      if(n&&w){notifyC=n;writeC=w;break;}
+    }
+    if(!notifyC||!writeC)throw new Error('No se encontró el canal de datos del adaptador. Puede que no sea un ELM327 BLE.');
+    this.writeC=writeC;
+    notifyC.addEventListener('characteristicvaluechanged',e=>this.onData&&this.onData(this.dec.decode(e.target.value)));
+    await notifyC.startNotifications();
+    this.name=this.device.name||'Adaptador';
+  }
+  async write(str){
+    const data=this.enc.encode(str);
+    for(let i=0;i<data.length;i+=20){
+      const chunk=data.slice(i,i+20);
+      if(this.writeC.properties.writeWithoutResponse&&this.writeC.writeValueWithoutResponse){
+        try{await this.writeC.writeValueWithoutResponse(chunk);continue;}catch(e){}
+      }
+      await this.writeC.writeValue(chunk);
+    }
+  }
+  close(){try{this.device&&this.device.gatt.connected&&this.device.gatt.disconnect();}catch(e){}}
+}
+
+class DemoTransport{
+  constructor(){this.t0=Date.now();this.cleared=false;this.name='Demo';this.sup=new Set([0x04,0x05,0x06,0x07,0x0B,0x0C,0x0D,0x0E,0x0F,0x10,0x11,0x1F,0x2F,0x33,0x42,0x46,0x5C]);}
+  async open(){}
+  close(){}
+  async write(str){
+    const c=str.trim().toUpperCase().replace(/\s+/g,'');
+    const r=this.reply(c);
+    setTimeout(()=>this.onData&&this.onData(r+'\r\r>'),40+Math.random()*70);
+  }
+  mask(base){
+    const d=[0,0,0,0];
+    for(let i=1;i<=32;i++){
+      const pid=base+i;
+      const on=i===32?[...this.sup].some(p=>p>base+32):this.sup.has(pid);
+      if(on)d[(i-1)>>3]|=0x80>>((i-1)&7);
+    }
+    return d.map(hex2).join(' ');
+  }
+  bytes(pid){
+    const t=(Date.now()-this.t0)/1000,w=Math.sin(t/7),n=()=>Math.random()-.5;
+    const two=v=>[v>>8&255,v&255];
+    switch(pid){
+      case 0x0C:return two(Math.round((1700+850*w+30*n())*4));
+      case 0x0D:return [Math.max(0,Math.round(62+38*w))];
+      case 0x05:return [Math.round(88+40+n()*1.5)];
+      case 0x04:return [Math.round((38+22*w)*2.55)];
+      case 0x11:return [Math.round((22+12*w)*2.55)];
+      case 0x0F:return [32+40];
+      case 0x0B:return [Math.round(52+30*w)];
+      case 0x10:return two(Math.round((9+6*w+n())*100));
+      case 0x06:return [Math.round(128+(n()*5)*1.28)];
+      case 0x07:return [Math.round(128+2.3*1.28)];
+      case 0x0E:return [Math.round((14+6*w+64)*2)];
+      case 0x42:return two(Math.round((14.1+n()*.1)*1000));
+      case 0x1F:return two(Math.round(t));
+      case 0x2F:return [Math.round(.62*255)];
+      case 0x33:return [101];
+      case 0x46:return [14+40];
+      case 0x5C:return [Math.round(95+40+n())];
+    }
+    return null;
+  }
+  reply(c){
+    if(c==='ATZ')return '\r\rELM327 v1.5';
+    if(c==='ATI')return 'ELM327 v1.5';
+    if(c==='ATRV')return '12.6V';
+    if(c==='ATDPN')return 'A6';
+    if(c.startsWith('AT'))return 'OK';
+    if(c==='0100')return '41 00 '+this.mask(0x00);
+    if(c==='0120')return '41 20 '+this.mask(0x20);
+    if(c==='0140')return '41 40 '+this.mask(0x40);
+    if(/^01(60|80|A0)$/.test(c))return '41 '+c.slice(2)+' 00 00 00 00';
+    if(c==='0101')return this.cleared?'41 01 00 07 65 FF':'41 01 81 07 65 24';
+    if(c==='0902'){
+      const b=[0x49,2,1,...'DEMO1234567890123'].map(x=>typeof x==='string'?x.charCodeAt(0):x);
+      const L=[b.slice(0,6),b.slice(6,13),b.slice(13,20)];
+      return '014\r'+L.map((x,i)=>i+': '+x.map(hex2).join(' ')).join('\r');
+    }
+    if(c==='03')return this.cleared?'43 00':'43 01 01 33';
+    if(c==='07'||c==='0A')return 'NO DATA';
+    if(c==='04'){this.cleared=true;return '44';}
+    if(c==='0202')return '42 02 00 01 33';
+    let m=c.match(/^01([0-9A-F]{2})$/);
+    if(m){const p=parseInt(m[1],16),b=this.sup.has(p)?this.bytes(p):null;return b?'41 '+m[1]+' '+b.map(hex2).join(' '):'NO DATA';}
+    m=c.match(/^02([0-9A-F]{2})00$/);
+    if(m){const p=parseInt(m[1],16),b=this.sup.has(p)?this.bytes(p):null;return b?'42 '+m[1]+' 00 '+b.map(hex2).join(' '):'NO DATA';}
+    return 'NO DATA';
+  }
+}
+
+/* ===== Capa ELM327: cola de comandos y espera de ">" ===== */
+class Elm{
+  constructor(tr){this.tr=tr;this.buf='';this.pending=null;this.chain=Promise.resolve();tr.onData=t=>this.onData(t);}
+  onData(t){
+    this.buf+=t;
+    const i=this.buf.indexOf('>');
+    if(i<0)return;
+    const resp=this.buf.slice(0,i);this.buf=this.buf.slice(i+1);
+    if(this.pending){const p=this.pending;this.pending=null;clearTimeout(p.t);p.res(resp);}
+  }
+  cmd(c,timeout=4000){
+    const run=()=>new Promise((res,rej)=>{
+      this.buf='';
+      logLine('tx',c);
+      const t=setTimeout(()=>{this.pending=null;logLine('er','sin respuesta');rej(new Error('Tiempo agotado en '+c));},timeout);
+      this.pending={res,t};
+      this.tr.write(c+'\r').catch(e=>{clearTimeout(t);this.pending=null;rej(e);});
+    }).then(r=>{const txt=r.replace(/^[\r\n\s]+|[\r\n\s]+$/g,'');logLine('rx',txt||'(vacío)');return r;});
+    const p=this.chain.then(run,run);
+    this.chain=p.catch(()=>{});
+    return p;
+  }
+}
+
+/* ===== Consola: registro ===== */
+const logEl=$('#log');
+function logLine(kind,text){
+  const d=h('div',{class:kind,text:(kind==='tx'?'> ':kind==='er'?'! ':'')+text.replace(/\r/g,'\n')});
+  logEl.append(d);
+  while(logEl.childNodes.length>400)logEl.firstChild.remove();
+  logEl.scrollTop=logEl.scrollHeight;
+}
+
+/* ===== Operaciones OBD ===== */
+const hexStr=n=>hex2(n);
+async function exclusive(fn){S.busy++;try{return await fn();}finally{S.busy--;}}
+async function query(c,timeout){const r=await S.elm.cmd(c,timeout);return parseResponse(r);}
+async function readPid(pid){
+  const {msgs}=await query('01'+hexStr(pid));
+  const m=findMsg(msgs,0x41,pid);
+  const def=PID_BY[pid];
+  if(!m||m.length-2<def.n)return null;
+  return def.f(...m.slice(2));
+}
+async function readVolt(){
+  const r=await S.elm.cmd('ATRV',2500);
+  const m=r.match(/([\d.]+)\s*V/i);
+  return m?parseFloat(m[1]):null;
+}
+async function scanSupported(){
+  const set=new Set();
+  for(const base of [0x00,0x20,0x40,0x60,0x80,0xA0]){
+    const {msgs}=await query('01'+hexStr(base),8000);
+    const {pids,more}=parseSupported(msgs,base);
+    pids.forEach(p=>set.add(p));
+    if(!more)break;
+  }
+  S.supported=set;
+}
+async function initAdapter(){
+  const ver=await S.elm.cmd('ATZ',6000);
+  S.info.adapter=ver.replace(/[\r\n>]+/g,' ').trim().replace(/^ATZ\s*/i,'');
+  for(const c of ['ATE0','ATL0','ATS0','ATH0','ATAT1'])await S.elm.cmd(c,2500).catch(()=>{});
+  await S.elm.cmd('ATSP'+$('#proto').value,2500).catch(()=>{});
+  S.volt=await readVolt().catch(()=>null);
+  const first=await query('0100',20000);
+  if(!findMsg(first.msgs,0x41,0x00)){
+    throw new Error('El adaptador responde, pero la centralita no. Pon el contacto (ON o motor en marcha) y vuelve a intentarlo. Si sigue igual, prueba otro protocolo.');
+  }
+  const dpn=await S.elm.cmd('ATDPN',2500).catch(()=>'');
+  S.info.protocol=protoName(dpn.replace(/[\r\n>]/g,''));
+  await scanSupported();
+}
+
+/* ===== Conexión ===== */
+function setStatus(kind,text){
+  const p=$('#status');p.className='pill '+kind;$('#statust').textContent=text;
+}
+function showConnected(on){
+  $('#connect').hidden=on;$('#live').hidden=!on;$('#volt').hidden=!on||S.volt==null;
+}
+async function connect(demo){
+  $('#connErr').hidden=true;
+  const tr=demo?new DemoTransport():new BleTransport();
+  S.elm=new Elm(tr);
+  tr.onClose=onDisconnected;
+  try{
+    setStatus('wait','Conectando…');
+    await tr.open();
+    S.demo=demo;
+    setStatus('wait','Iniciando…');
+    await initAdapter();
+    S.connected=true;S.fails=0;
+    setStatus('on',(demo?'Demo':tr.name)+' · conectado');
+    $('#liveHint').textContent=S.info.protocol?'Protocolo: '+S.info.protocol+' · '+S.supported.size+' sensores disponibles':'';
+    updateVolt();
+    showConnected(true);
+    renderCards();
+    pollLoop();
+  }catch(e){
+    try{tr.close();}catch(_){}
+    S.elm=null;S.connected=false;
+    setStatus('err','Error');
+    if(e&&e.name==='NotFoundError'){setStatus('','Desconectado');return;}
+    const box=$('#connErr');box.textContent=(e&&e.message)||String(e);box.hidden=false;
+  }
+}
+function onDisconnected(){
+  if(!S.connected&&!S.elm)return;
+  const was=S.connected;
+  S.connected=false;S.elm=null;
+  if(S.rec)stopRec();
+  setStatus('','Desconectado');
+  showConnected(false);
+  if(was)toast('Se perdió la conexión con el adaptador');
+}
+function disconnect(){
+  const tr=S.elm&&S.elm.tr;
+  S.connected=false;
+  if(tr)tr.close();
+  S.elm=null;
+  if(S.rec)stopRec();
+  setStatus('','Desconectado');showConnected(false);
+}
+function updateVolt(){
+  $('#voltv').textContent=S.volt!=null?S.volt.toFixed(1):'--';
+  $('#volt').hidden=!S.connected||S.volt==null;
+}
+
+/* ===== Panel en vivo ===== */
+const refs={};
+function renderCards(){
+  const box=$('#cards');box.textContent='';
+  for(const k in refs)delete refs[k];
+  for(const pid of S.selected){
+    const d=PID_BY[pid];
+    const val=h('div',{class:'val na',text:'—'}),fill=h('i'),cv=h('canvas'),mm=h('div',{class:'mm',text:'mín — · máx —'});
+    box.append(h('article',{class:'card'},
+      h('div',{class:'top'},h('span',{text:d.name}),h('span',{text:d.unit})),
+      val,h('div',{class:'bar'},fill),cv,mm));
+    refs[pid]={val,fill,cv,mm};
+    if(S.last[pid]!=null)paintCard(pid);
+  }
+  if(!S.selected.length)box.append(h('p',{class:'muted',text:'No hay sensores elegidos. Pulsa Sensores para añadir.'}));
+}
+const colorOf=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function spark(cv,arr){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,hh=cv.clientHeight;
+  if(!w)return;
+  if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(hh*dpr);}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,hh);
+  if(arr.length<2)return;
+  let lo=Math.min(...arr),hi=Math.max(...arr);if(hi-lo<1e-9){lo-=1;hi+=1;}
+  const pad=(hi-lo)*.12;lo-=pad;hi+=pad;
+  const x=i=>i/(arr.length-1)*(w-6)+1,y=v=>hh-3-(v-lo)/(hi-lo)*(hh-8);
+  const acc=colorOf('--accent');
+  g.beginPath();arr.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));
+  g.strokeStyle=acc;g.lineWidth=1.6;g.lineJoin='round';g.stroke();
+  g.lineTo(x(arr.length-1),hh);g.lineTo(x(0),hh);g.closePath();
+  g.globalAlpha=.14;g.fillStyle=acc;g.fill();g.globalAlpha=1;
+  g.beginPath();g.arc(x(arr.length-1),y(arr[arr.length-1]),2.6,0,7);g.fillStyle=acc;g.fill();
+}
+function paintCard(pid){
+  const r=refs[pid];if(!r)return;
+  const d=PID_BY[pid],v=S.last[pid],hist=S.hist[pid]||[],mm=S.minmax[pid];
+  if(v==null){r.val.textContent='—';r.val.className='val na';r.fill.style.width='0';return;}
+  r.val.textContent=v.toFixed(d.dec);r.val.className='val';
+  r.fill.style.width=Math.max(0,Math.min(100,(v-d.min)/(d.max-d.min)*100))+'%';
+  r.mm.textContent='mín '+mm[0].toFixed(d.dec)+' · máx '+mm[1].toFixed(d.dec);
+  spark(r.cv,hist);
+}
+function record(pid,v){
+  S.last[pid]=v;
+  if(v==null)return;
+  const a=S.hist[pid]||(S.hist[pid]=[]);a.push(v);if(a.length>80)a.shift();
+  const m=S.minmax[pid]||(S.minmax[pid]=[v,v]);if(v<m[0])m[0]=v;if(v>m[1])m[1]=v;
+}
+const needPoll=()=>S.tab==='panel'||!!S.rec;
+async function pollLoop(){
+  if(S.polling)return;S.polling=true;
+  let lastVolt=Date.now();
+  while(S.connected&&S.elm){
+    if(S.busy>0||!needPoll()){await sleep(200);continue;}
+    const list=S.selected.filter(p=>!S.supported.size||S.supported.has(p));
+    if(!list.length){await sleep(600);continue;}
+    for(const pid of list){
+      if(!S.connected||S.busy>0||!needPoll())break;
+      try{
+        const v=await readPid(pid);
+        record(pid,v);paintCard(pid);S.fails=0;
+        if($('#status').classList.contains('err'))setStatus('on',(S.demo?'Demo':S.elm.tr.name)+' · conectado');
+      }catch(e){
+        if(!S.connected)break;
+        S.fails++;
+        if(S.fails>=4){setStatus('err','Sin respuesta');await sleep(1200);}
+      }
+    }
+    if(S.rec)pushRow(list);
+    if(S.connected&&Date.now()-lastVolt>15000&&S.busy===0){
+      lastVolt=Date.now();
+      try{const v=await readVolt();if(v!=null){S.volt=v;updateVolt();}}catch(e){}
+    }
+  }
+  S.polling=false;
+}
+
+/* ===== Selector de sensores ===== */
+function openPicker(){
+  const list=$('#sheetList');list.textContent='';
+  for(const d of PIDS){
+    const ok=!S.supported.size||S.supported.has(d.pid);
+    const cb=h('input',{type:'checkbox',id:'pk'+d.pid});
+    cb.checked=S.selected.includes(d.pid);cb.disabled=!ok;
+    cb.addEventListener('change',()=>{
+      const set=new Set(S.selected);cb.checked?set.add(d.pid):set.delete(d.pid);
+      S.selected=PIDS.map(p=>p.pid).filter(p=>set.has(p));
+      store.set('sel',S.selected);renderCards();
+    });
+    list.append(h('label',{class:'opt'+(ok?'':' off'),for:'pk'+d.pid},cb,h('span',{},d.name,' ',h('small',{text:'('+d.unit+')'})),h('small',{text:ok?'PID '+hex2(d.pid):'No disponible'})));
+  }
+  $('#sheet').hidden=false;
+}
+
+/* ===== Averías ===== */
+function typeTag(t){return {stored:'Almacenada',pending:'Pendiente',permanent:'Permanente'}[t];}
+async function readDtcs(){
+  const out=$('#dtcOut');out.textContent='Leyendo…';
+  try{
+    await exclusive(async()=>{
+      const res=[];let errMsg=null;
+      for(const [mode,resp,t] of [['03',0x43,'stored'],['07',0x47,'pending'],['0A',0x4A,'permanent']]){
+        const r=await query(mode,8000);
+        if(r.err&&!/NO DATA/.test(r.err)&&!r.msgs.length){if(t==='stored')errMsg=r.err;continue;}
+        decodeDtcs(r.msgs,resp).forEach(code=>res.push({code,t}));
+      }
+      const r1=await query('0101',5000);const m=findMsg(r1.msgs,0x41,0x01);
+      out.textContent='';
+      if(errMsg){out.append(h('div',{class:'note bad',text:'La centralita no respondió ('+errMsg+'). Comprueba el contacto y la conexión.'}));return;}
+      if(m&&m.length>=6){
+        const rd=parseReadiness(m.slice(2));
+        out.append(h('div',{class:'note '+(rd.mil?'bad':'ok'),text:rd.mil?'Testigo de avería (MIL) encendido · '+rd.count+' código(s) confirmado(s)':'Testigo de avería (MIL) apagado'}));
+      }
+      if(!res.length){out.append(h('div',{class:'panel',text:'Sin códigos de avería.',style:'margin-top:12px'}));return;}
+      const box=h('div',{class:'dtc',style:'margin-top:12px'});
+      for(const x of res)box.append(h('div',{},
+        h('span',{class:'code',text:x.code}),h('span',{class:'t',text:typeTag(x.t)}),
+        h('span',{class:'d',text:describeDtc(x.code)}),
+        h('a',{href:'https://www.google.com/search?q='+encodeURIComponent(x.code+' toyota auris 2007'),target:'_blank',rel:'noopener',text:'Buscar este código'})));
+      out.append(box);
+    });
+  }catch(e){out.textContent='';out.append(h('div',{class:'note bad',text:e.message}));}
+}
+let clearArmed=null;
+function armClear(){
+  const b=$('#btnClear');
+  if(!clearArmed){
+    b.textContent='Toca otra vez para confirmar';b.classList.add('armed');
+    clearArmed=setTimeout(resetClear,5000);return;
+  }
+  resetClear();doClear();
+}
+function resetClear(){clearTimeout(clearArmed);clearArmed=null;const b=$('#btnClear');b.textContent='Borrar averías';b.classList.remove('armed');}
+async function doClear(){
+  try{
+    await exclusive(async()=>{
+      const r=await query('04',8000);
+      const ok=findMsg(r.msgs,0x44);
+      $('#dtcExtra').textContent='';
+      $('#dtcExtra').append(h('div',{class:'note '+(ok?'ok':'bad'),text:ok?'Averías borradas. Si el fallo sigue, el testigo volverá a encenderse. Los monitores de preparación se han reiniciado: necesitan varios ciclos de conducción antes de pasar la ITV.':'La centralita no confirmó el borrado ('+(r.err||'sin respuesta')+'). Con el motor en marcha algunas no lo permiten: prueba con contacto puesto y motor parado.'}));
+    });
+    readDtcs();
+  }catch(e){toast(e.message);}
+}
+async function readReadiness(){
+  const box=$('#dtcExtra');box.textContent='Leyendo…';
+  try{await exclusive(async()=>{
+    const r=await query('0101',5000);const m=findMsg(r.msgs,0x41,0x01);
+    box.textContent='';
+    if(!m||m.length<6){box.append(h('div',{class:'note bad',text:'No se pudo leer el estado de los monitores.'}));return;}
+    const rd=parseReadiness(m.slice(2));
+    const grid=h('div',{class:'mon'});
+    for(const x of rd.mon){
+      grid.append(h('span',{text:x.name}),h('span',{class:'tag '+(!x.supported?'na':x.complete?'ok':'warn'),text:!x.supported?'No aplica':x.complete?'Completo':'Incompleto'}));
+    }
+    box.append(h('div',{class:'panel'},h('h2',{text:'Monitores de preparación ('+(rd.compression?'diésel':'gasolina')+')'}),grid));
+  });}catch(e){box.textContent='';box.append(h('div',{class:'note bad',text:e.message}));}
+}
+async function readFreeze(){
+  const box=$('#dtcExtra');box.textContent='Leyendo…';
+  try{await exclusive(async()=>{
+    const r=await query('0202'+'',6000);
+    const m=findMsg(r.msgs,0x42,0x02);
+    box.textContent='';
+    if(!m||m.length<5||(!m[3]&&!m[4])){box.append(h('div',{class:'panel',text:'No hay datos congelados guardados.'}));return;}
+    const code='PCBU'[m[3]>>6]+((m[3]>>4)&3)+(m[3]&15).toString(16).toUpperCase()+hex2(m[4]);
+    const kv=h('dl',{class:'kv'},h('dt',{text:'Avería que los guardó'}),h('dd',{text:code}));
+    for(const pid of [0x04,0x05,0x06,0x07,0x0B,0x0C,0x0D,0x0F,0x11]){
+      const rr=await query('02'+hex2(pid)+'00',4000);const mm=findMsg(rr.msgs,0x42,pid);const d=PID_BY[pid];
+      if(mm&&mm.length-3>=d.n)kv.append(h('dt',{text:d.name}),h('dd',{text:d.f(...mm.slice(3)).toFixed(d.dec)+' '+d.unit}));
+    }
+    box.append(h('div',{class:'panel'},h('h2',{text:'Datos congelados'}),kv));
+  });}catch(e){box.textContent='';box.append(h('div',{class:'note bad',text:e.message}));}
+}
+
+/* ===== Información del coche ===== */
+async function readInfo(){
+  const out=$('#carOut');out.textContent='Leyendo…';
+  try{await exclusive(async()=>{
+    const vin=parseVin((await query('0902',10000)).msgs);
+    const cal=parseAscii((await query('0904',8000)).msgs,0x49,0x04);
+    S.volt=await readVolt().catch(()=>S.volt);updateVolt();
+    const rows=[['VIN',vin||'No disponible'],['ID de calibración',cal||'No disponible'],['Protocolo',S.info.protocol||'—'],['Adaptador',S.info.adapter||'—'],['Tensión de batería',S.volt!=null?S.volt.toFixed(1)+' V':'—'],['Sensores disponibles',String(S.supported.size)]];
+    const kv=h('dl',{class:'kv'});rows.forEach(([k,v])=>kv.append(h('dt',{text:k}),h('dd',{text:v})));
+    out.textContent='';
+    out.append(h('div',{class:'panel'},kv));
+    if(S.supported.size)out.append(h('div',{class:'panel',style:'margin-top:14px'},h('h2',{text:'PIDs que responde el coche'}),h('div',{class:'chips'},[...S.supported].sort((a,b)=>a-b).map(p=>h('span',{class:'chip',text:hex2(p)})))));
+  });}catch(e){out.textContent='';out.append(h('div',{class:'note bad',text:e.message}));}
+}
+
+/* ===== Consola ===== */
+let riskArmed=null;
+const QUICK=['ATI','ATRV','ATDPN','0100','0101','0902','03','ATSH7DF','ATSH7E0'];
+function buildQuick(){const q=$('#quick');QUICK.forEach(c=>q.append(h('button',{class:'chip',text:c,onclick:()=>{$('#cmd').value=c;resetRisk();$('#cmd').focus();}})));}
+function resetRisk(){riskArmed=null;$('#riskMsg').hidden=true;$('#btnSend').textContent='Enviar';}
+async function sendRaw(){
+  if(!S.connected){toast('Conéctate primero');return;}
+  const c=$('#cmd').value.trim().toUpperCase();if(!c)return;
+  if(isRisky(c)&&riskArmed!==c){
+    riskArmed=c;
+    const m=$('#riskMsg');m.textContent='El servicio '+c.slice(0,2)+' puede escribir, borrar o reiniciar datos de la centralita. Si estás seguro, pulsa Confirmar envío.';m.hidden=false;
+    $('#btnSend').textContent='Confirmar envío';return;
+  }
+  resetRisk();
+  try{await exclusive(()=>S.elm.cmd(c,10000));}catch(e){}
+  $('#cmd').select();
+}
+
+/* ===== Grabación ===== */
+function startRec(){
+  if(!S.connected){toast('Conéctate primero');return;}
+  S.rec={t0:Date.now(),rows:[],pids:[...S.selected]};
+  $('#recdot').hidden=false;refreshRec();
+  S.recTimer=setInterval(refreshRec,500);
+}
+function pushRow(list){
+  const v={};S.rec.pids.forEach(p=>{v[p]=list.includes(p)?S.last[p]:null;});
+  S.rec.rows.push({t:(Date.now()-S.rec.t0)/1000,v});
+}
+function stopRec(){
+  clearInterval(S.recTimer);S.rec.done=true;S.lastRec=S.rec;S.rec=null;
+  $('#recdot').hidden=true;refreshRec();
+}
+function refreshRec(){
+  const r=S.rec||S.lastRec;
+  $('#recState').textContent=S.rec?'Grabando':'Parada';
+  $('#btnRec').textContent=S.rec?'Detener grabación':'Iniciar grabación';
+  $('#recRows').textContent=r?r.rows.length:0;
+  const secs=r?Math.round(S.rec?(Date.now()-r.t0)/1000:(r.rows.length?r.rows[r.rows.length-1].t:0)):0;
+  $('#recDur').textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
+  const can=!!(S.lastRec&&S.lastRec.rows.length)&&!S.rec;
+  $('#btnSave').disabled=!can;$('#btnCopyCsv').disabled=!can;
+}
+function csvNow(){return buildCsv(S.lastRec.pids,S.lastRec.rows);}
+async function saveCsv(){
+  const name='auris-obd-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv';
+  const text=csvNow();
+  try{
+    const file=new File([text],name,{type:'text/csv'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return;}
+  }catch(e){if(e&&e.name==='AbortError')return;}
+  const a=h('a',{href:URL.createObjectURL(new Blob([text],{type:'text/csv'})),download:name});
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function copyText(t,msg){
+  try{await navigator.clipboard.writeText(t);toast(msg);}
+  catch(e){
+    const ta=h('textarea',{style:'position:fixed;opacity:0'});ta.value=t;document.body.append(ta);ta.select();
+    try{document.execCommand('copy');toast(msg);}catch(_){toast('No se pudo copiar');}ta.remove();
+  }
+}
+
+/* ===== Pestañas y arranque ===== */
+function setTab(t){
+  S.tab=t;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+  ['panel','dtc','car','console','log'].forEach(x=>{$('#v-'+x).hidden=x!==t;});
+  $('#main').scrollTop=0;
+  if(t==='panel')S.selected.forEach(paintCard);
+  if(t==='log')refreshRec();
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+$('#btnConnect').addEventListener('click',()=>connect(false));
+$('#btnDemo').addEventListener('click',()=>connect(true));
+$('#btnDisc').addEventListener('click',disconnect);
+$('#btnPick').addEventListener('click',openPicker);
+$('#sheetClose').addEventListener('click',()=>$('#sheet').hidden=true);
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').hidden=true;});
+const needConn=fn=>()=>{if(!S.connected){toast('Conéctate primero');return;}fn();};
+$('#btnReadDtc').addEventListener('click',needConn(readDtcs));
+$('#btnClear').addEventListener('click',needConn(armClear));
+$('#btnReady').addEventListener('click',needConn(readReadiness));
+$('#btnFreeze').addEventListener('click',needConn(readFreeze));
+$('#btnInfo').addEventListener('click',needConn(readInfo));
+$('#btnSend').addEventListener('click',sendRaw);
+$('#cmd').addEventListener('keydown',e=>{if(e.key==='Enter')sendRaw();});
+$('#cmd').addEventListener('input',resetRisk);
+$('#btnCopyLog').addEventListener('click',()=>copyText(logEl.innerText,'Registro copiado'));
+$('#btnClearLog').addEventListener('click',()=>logEl.textContent='');
+$('#btnRec').addEventListener('click',()=>S.rec?stopRec():startRec());
+$('#btnSave').addEventListener('click',saveCsv);
+$('#btnCopyCsv').addEventListener('click',()=>copyText(csvNow(),'CSV copiado'));
+buildQuick();
+if(!navigator.bluetooth){$('#bleMissing').hidden=false;$('#btnConnect').disabled=true;}
+const savedProto=store.get('proto','0');$('#proto').value=savedProto;
+$('#proto').addEventListener('change',e=>store.set('proto',e.target.value));
+window.addEventListener('resize',()=>{if(S.connected&&S.tab==='panel')S.selected.forEach(paintCard);});
+</script>
+</body>
+</html>
